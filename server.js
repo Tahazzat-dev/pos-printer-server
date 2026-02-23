@@ -290,6 +290,126 @@ function renderItmHeader(fontSize = 28) {
   return canvasToEscPosImage(canvas);
 }
 
+
+async function renderBanglaBlockHTML(htmlContent, width = 576) {
+  const browser = await puppeteer.launch({
+    headless: "new",
+    args: ["--no-sandbox", "--disable-setuid-sandbox"],
+  });
+
+  const page = await browser.newPage();
+
+  await page.setViewport({
+    width,
+    height: 1000,
+    deviceScaleFactor: 1,
+  });
+
+  await page.setContent(`
+    <html>
+    <head>
+      <style>
+        @font-face {
+          font-family: 'Bangla';
+          src: url('file://${process.cwd()}/NotoSansBengali-Regular.ttf');
+        }
+
+        body {
+          margin: 0;
+          padding: 10px;
+          font-family: 'Bangla';
+          font-size: 28px;
+          color: black;
+        }
+
+        .name {
+          font-size: 26px;
+        }
+          .flex{
+          display: flex;
+            width: 100%;
+            padding: 6px 0;
+          }
+
+          .heading{
+           background:black;
+           color:white;
+          }
+
+          .flex .title{
+           flex:2;
+          }
+
+          .flex .qty{
+           text-align: center;
+            flex:1;
+          }
+
+          .flex .amount{
+           text-align:right;
+            flex:1;
+          }
+
+        .separator {
+          border-bottom: 2px dashed black;
+        }
+      </style>
+    </head>
+    <body>
+      ${htmlContent}
+    </body>
+    </html>
+  `);
+
+
+
+  const element = await page.$("body");
+  const buffer = await element.screenshot({ omitBackground: false });
+
+  await browser.close();
+
+  const imgCanvas = createCanvas(width, 1000);
+  const ctx = imgCanvas.getContext("2d");
+
+  const img = await new Promise((resolve) => {
+    const image = new (require("canvas").Image)();
+    image.onload = () => resolve(image);
+    image.src = buffer;
+  });
+
+  imgCanvas.height = img.height;
+  ctx.drawImage(img, 0, 0);
+
+  return canvasToEscPosImage(imgCanvas);
+}
+
+
+async function renderItems(items) {
+  let html = `
+  <div class="heading flex">
+          <span class="title" >Items</span>
+          <span class="qty" >Qty</span>
+          <span class="amount" >Amount</span>
+      </div>
+  `;
+
+  items.forEach(item => {
+    html += `
+      <div class="name">${item.product.name}</div>
+      <div class="flex">
+          <span class="title" >${item.variation.variation}</span>
+          <span class="qty" >${item.qty}X${item.rate}</span>
+          <span class="amount" >${parseInt(item.sub_total)} Tk</span>
+      </div>
+      <div class="separator"></div>
+    `;
+  });
+
+  return await renderBanglaBlockHTML(html);
+}
+
+
+
 function renderBanglaLines(items, fontSize = 28) {
   // const LINE_GAP = 14;
   const LINE_GAP = 6;
@@ -487,7 +607,7 @@ app.get("/test-print", async (_, res) => {
             "name": "Chicken বিরিয়ানি"
         },
         "variation": {
-            "variation": "স্পেশাল"
+            "variation": "ইঞ্চি"
         },
         "qty": 5,
         "rate": "400",
@@ -520,7 +640,7 @@ app.get("/test-print", async (_, res) => {
 
 
   // items heading text
-  buffers.push(
+  // buffers.push(
     // Buffer.from(HR),
     // BOLD_ON, 
     // Buffer.from(
@@ -553,16 +673,17 @@ app.get("/test-print", async (_, res) => {
     // Buffer.from("Nagod (Send Money): 01740-133050\n"),
     // BOLD_OFF,
     // FEED(1),
-  );
-  buffers.push(renderItmHeader());
+    // );
+  // buffers.push(renderItmHeader());
   // buffers.push(Buffer.from("Space cheaker after line\n"));
-  buffers.push(renderBanglaLines(items));
+  // buffers.push(renderBanglaLines(items));
+  buffers.push(await renderItems(items));
 
   buffers.push(
-    ALIGN_CENTER,
-    Buffer.from("End Line \n"),
-    Buffer.from(HR),
-    FEED(3),
+    // ALIGN_CENTER,
+    // Buffer.from("End Line \n"),
+    // Buffer.from(HR),
+    // FEED(3),
     CUT
   )
   await sendToPrinter(Buffer.concat(buffers));
