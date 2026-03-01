@@ -1,61 +1,91 @@
-
 // const express = require("express");
 // const cors = require("cors");
 // const net = require("net");
+// const { createCanvas, registerFont } = require("canvas");
 
 // const app = express();
-// app.use(cors({origin:"https://food-garden-waiter-web-app.vercel.app"}));
+// app.use(cors({ origin: "*" }));
 // app.use(express.json());
-
-
-// const getTranslationReadyText = (text) => {
-//   const parts = text.split("/");
-//   const nameObject = {
-//     bn: parts[0]?.trim() || '',
-//     en: parts[1]?.trim() || ''
-//   };
-//   return nameObject;
-// }
-
 
 // // ================= CONFIG =================
 // const PRINTER_IP = "192.168.1.87";
 // const PRINTER_PORT = 9100;
-// const WIDTH = 42;
+// const WIDTH = 46; // characters
+// const PRINTER_WIDTH = 384; // pixels (58mm)
+
+// registerFont("./NotoSansBengali-Regular.ttf", { family: "Bangla" });
 
 // // ================= ESC/POS =================
 // const ESC = Buffer.from([0x1b]);
 // const GS = Buffer.from([0x1d]);
 
 // const INIT = Buffer.concat([ESC, Buffer.from("@")]);
-// const ALIGN_CENTER = Buffer.concat([ESC, Buffer.from("a"), Buffer.from([1])]);
 // const ALIGN_LEFT = Buffer.concat([ESC, Buffer.from("a"), Buffer.from([0])]);
+// const ALIGN_CENTER = Buffer.concat([ESC, Buffer.from("a"), Buffer.from([1])]);
+// const ALIGN_RIGHT = Buffer.concat([ESC, Buffer.from("a"), Buffer.from([2])]);
 // const BOLD_ON = Buffer.concat([ESC, Buffer.from("E"), Buffer.from([1])]);
 // const BOLD_OFF = Buffer.concat([ESC, Buffer.from("E"), Buffer.from([0])]);
-// const CUT_FULL = Buffer.concat([GS, Buffer.from("V"), Buffer.from([0])]);
+// const REVERSE_ON = Buffer.concat([GS, Buffer.from("B"), Buffer.from([1])]);
+// const REVERSE_OFF = Buffer.concat([GS, Buffer.from("B"), Buffer.from([0])]);
+// const CUT = Buffer.concat([GS, Buffer.from("V"), Buffer.from([0])]);
+
+// const TXT_SIZE = n => Buffer.from([0x1d, 0x21, n]);
+// const SIZE_NORMAL = TXT_SIZE(0x00);
+// const SIZE_DOUBLE = TXT_SIZE(0x11); // 2x width, 2x height
+// const SIZE_WIDE = TXT_SIZE(0x10); // 2x width
+// const SIZE_TALL = TXT_SIZE(0x01); // 2x height
+// const SIZE_BIG = TXT_SIZE(0x22); // 3x
+
+// // LINE SPEACING FOR EXTRA SPACE
+// const LINE_SPACE_RESET = Buffer.from([0x1b, 0x33, 48]);
+// const LINE_SPACE_HALF = Buffer.from([0x1b, 0x33, 24]);
+// const LINE_SPACE_DOUBLE = Buffer.from([0x1b, 0x33, 72]);
+// const LINE_SPACE = (n) => Buffer.from([0x1b, 0x33, n]);
 
 // const FEED = (n = 1) => Buffer.from("\n".repeat(n));
 // const HR = "-".repeat(WIDTH) + "\n";
+// const HR_DOTTED = ".".repeat(WIDTH) + "\n";
 
 // // ================= HELPERS =================
 // function line(left, right = "", width = WIDTH) {
+//   left = String(left);
+//   right = String(right);
 //   left = left.slice(0, width - right.length);
 //   return left.padEnd(width - right.length) + right + "\n";
 // }
 
-// // ================= SOCKET PRINT =================
+// function formatColumns(columns, widths, aligns) {
+//   return columns.map((text, i) => {
+//     text = String(text);
+
+//     if (text.length > widths[i]) {
+//       text = text.slice(0, widths[i]);
+//     }
+
+//     if (aligns[i] === "right") {
+//       return text.padStart(widths[i]);
+//     }
+
+//     if (aligns[i] === "center") {
+//       const left = Math.floor((widths[i] - text.length) / 2);
+//       const right = widths[i] - text.length - left;
+//       return " ".repeat(left) + text + " ".repeat(right);
+//     }
+
+//     return text.padEnd(widths[i]); // left align
+//   }).join("");
+// }
+
+// // ================= SOCKET =================
 // function sendToPrinter(buffer) {
 //   return new Promise((resolve, reject) => {
 //     const client = new net.Socket();
-
 //     client.connect(PRINTER_PORT, PRINTER_IP, () => {
 //       client.write(buffer);
 //       client.end();
 //     });
-
 //     client.on("end", resolve);
 //     client.on("error", reject);
-
 //     setTimeout(() => {
 //       client.destroy();
 //       reject(new Error("Printer timeout"));
@@ -63,175 +93,275 @@
 //   });
 // }
 
+// // ================= IMAGE (BANGla) =================
+// function canvasToEscPosImage(canvas) {
+//   const ctx = canvas.getContext("2d");
+//   const { width, height } = canvas;
+//   const img = ctx.getImageData(0, 0, width, height).data;
 
-// function threeColumnLine(col1, col2, col3, width = WIDTH) {
-//   const col1Width = 18; // Space for Item name
-//   const col2Width = 14; // Space for Variant
-//   const col3Width = 10; // Space for Qty (Right aligned)
+//   const bytesPerRow = Math.ceil(width / 8);
+//   const imageBuffer = Buffer.alloc(bytesPerRow * height);
 
-//   // Truncate and pad Column 1 & 2
-//   const part1 = col1.slice(0, col1Width).padEnd(col1Width);
-//   const part2 = col2.slice(0, col2Width).padEnd(col2Width);
-  
-//   // Right align Column 3
-//   const part3 = col3.slice(0, col3Width).padStart(col3Width);
+//   for (let y = 0; y < height; y++) {
+//     for (let x = 0; x < width; x++) {
+//       const i = (y * width + x) * 4;
+//       const gray = (img[i] + img[i + 1] + img[i + 2]) / 3;
+//       if (gray < 128) {
+//         imageBuffer[y * bytesPerRow + (x >> 3)] |= 0x80 >> (x & 7);
+//       }
+//     }
+//   }
 
-//   return part1 + part2 + part3 + "\n";
+//   return Buffer.concat([
+//     GS,
+//     Buffer.from("v0"),
+//     Buffer.from([0]),
+//     Buffer.from([bytesPerRow & 0xff, bytesPerRow >> 8]),
+//     Buffer.from([height & 0xff, height >> 8]),
+//     imageBuffer,
+//   ]);
+// }
+
+// // ================= Bangla Block Renderer =================
+// function renderBanglaLines(lines, fontSize = 22) {
+//   const lineHeight = fontSize + 8;
+//   const height = lines.length * lineHeight + 20;
+
+//   const canvas = createCanvas(PRINTER_WIDTH, height);
+//   const ctx = canvas.getContext("2d");
+
+//   ctx.fillStyle = "white";
+//   ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+//   ctx.fillStyle = "black";
+//   ctx.font = `${fontSize}px Bangla`;
+
+//   let y = lineHeight;
+//   lines.forEach((text) => {
+//     ctx.fillText(text, 10, y);
+//     y += lineHeight;
+//   });
+
+//   return canvasToEscPosImage(canvas);
 // }
 
 // // ================= KOT BUILDER =================
 // function buildKOTReceipt(data) {
-//   const lines = [INIT, ALIGN_CENTER, BOLD_ON];
+//   const buffers = [];
 
-//   lines.push(Buffer.from("Kitchen Order Ticket (KOT)\n"));
-//   lines.push(BOLD_OFF, FEED());
-
-//   lines.push(ALIGN_LEFT);
-//   lines.push(Buffer.from(line(`Type: ${data.orderType}`, `Waiter: ${data.waiter || "N/A"}`)));
-//   lines.push(Buffer.from(line(`Table: ${data.table_id ?? "—"}`, `Token: ${data.token ?? "—"}`)));
-//   lines.push(FEED(), Buffer.from(HR));
-
-//   lines.push(BOLD_ON);
-
-//   lines.push(Buffer.from(threeColumnLine("Item", "Variant", "Qty")));
-// lines.push(BOLD_OFF, Buffer.from(HR));
-
-// data.items.forEach((item) => {
-//   const { en, bn } = getTranslationReadyText(item?.product_name);
-//   const name = en || bn || "Unknown";
-//   const variant = item?.variation?.variation || "—";
-//   const qty = `${item?.qty}`;
-
-//   // Use the helper for the Data row
-//   lines.push(Buffer.from(threeColumnLine(name, variant, qty)));
-// });
-
-//   const now = new Date();
-
-//   lines.push(
-//     Buffer.from(HR),
+//   buffers.push(
+//     INIT,
+//     ALIGN_CENTER,
+//     BOLD_ON,
+//     Buffer.from("Kitchen Order Ticket\n"),
+//     BOLD_OFF,
 //     FEED(),
-//     Buffer.from(line(`Order ID: ${data.id ?? "—"}`, `Token: ${data.token ?? ""}`)),
+//     ALIGN_LEFT,
 //     Buffer.from(
-//       line(
-//         `Date: ${now.toLocaleDateString("en-GB")}`,
-//         `Time: ${now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
-//       )
+//       line(`Type: ${data.orderType}`, `Waiter: ${data.waiter || "N/A"}`),
 //     ),
-//     FEED(4),
-//     CUT_FULL
+//     Buffer.from(
+//       line(`Table: ${data.table_id ?? "—"}`, `Token: ${data.token ?? "—"}`),
+//     ),
+//     FEED(),
+//     Buffer.from(HR),
 //   );
 
-//   return Buffer.concat(lines);
+//   // Items (Bangla-safe)
+//   const itemLines = [];
+//   data.items.forEach((item) => {
+//     const name = item.product_name || "Unknown";
+//     const variant = item?.variation?.variation || "";
+//     const qty = item.qty ?? 0;
+//     itemLines.push(`${name} (${variant})    Qty: ${qty}`);
+//   });
+
+//   buffers.push(renderBanglaLines(itemLines));
+
+//   buffers.push(
+//     FEED(),
+//     Buffer.from(HR),
+//     Buffer.from(`Order ID: ${data.id ?? "—"}\n`),
+//     FEED(4),
+//     CUT,
+//   );
+
+//   return Buffer.concat(buffers);
 // }
 
 // // ================= INVOICE BUILDER =================
 // function buildInvoiceReceipt(inv) {
-//   const lines = [INIT, ALIGN_CENTER, BOLD_ON];
+//   const buffers = [];
 
-//   lines.push(Buffer.from("Food Garden\n"));
-//   lines.push(BOLD_OFF, FEED());
-
-//   lines.push(Buffer.from("Jhuadanga, Satkhira Sadar\n"));
-//   lines.push(Buffer.from("Mobile: 01974619293\n"));
-//   lines.push(Buffer.from("www.foodgardencafe.com\n"));
-//   lines.push(FEED(2));
-
-//   lines.push(ALIGN_LEFT);
-//   lines.push(Buffer.from(HR));
-
-//   lines.push(
-//     Buffer.from(
-//       `Customer: ${inv.customer?.name ?? "N/A"} (${inv.customer?.phone ?? "N/A"})\n`
-//     )
-//   );
-
-//   const d = new Date(inv.created_at ?? Date.now());
-
-//   lines.push(
-//     Buffer.from(`Date: ${d.toLocaleDateString()}\n`),
-//     Buffer.from(`Time: ${d.toLocaleTimeString()}\n`),
-//     Buffer.from(HR)
-//   );
-
-//   // Header
-//   lines.push(BOLD_ON);
-//   lines.push(
-//     Buffer.from(
-//       line("Items", "Qty x Price  Amount")
-//     )
-//   );
-//   lines.push(BOLD_OFF, Buffer.from(HR));
-// // Items
-// inv.items.forEach((item) => {
-//   const { en, bn } = getTranslationReadyText(item?.product?.name);
-//   const name = en || bn || "Unknown";
-//   const variant = item?.variation?.variation ?? "";
-//   const qty = item?.qty ?? 0;
-//   const price = Number(item?.rate ?? 0).toFixed(0);
-//   const total = Number(item?.sub_total ?? 0).toFixed(0);
-
-//   // 1. Prepare the price string (Right side)
-//   const rightContent = `${qty}x${price}    ${total}Tk`;
-
-//   // 2. Line 1: Main Product Name + Price details
-//   // This ensures the price is right next to the product name, matching the header.
-//   lines.push(Buffer.from(line(name, rightContent)));
-
-//   // 3. Line 2: Variant (if it exists)
-//   if (variant) {
-//     // We add a little indentation (space) before the variant name
-//     lines.push(Buffer.from(line(`  (${variant})`, "")));
-//   }
-
-//   // Separator after each item
-//   lines.push(Buffer.from(HR));
-// });
-
-//   // Summary
-//   const prevDue = inv.customer_id === 1 ? 0 : Number(inv.customer?.total_receivable ?? 0);
-//   const grandTotal = prevDue + Number(inv.final_receivable ?? 0);
-
-//   const addRow = (label, val) =>
-//     lines.push(Buffer.from(line(label, `${Number(val).toFixed(0)} Tk`)));
-
-//   addRow("Subtotal", inv.receivable ?? 0);
-//   addRow("Discount", -(inv.discount ?? 0));
-//   addRow("Delivery", inv.delivery_charge ?? 0);
-//   addRow("Previous Due", prevDue);
-
-//   lines.push(BOLD_ON);
-//   addRow("Grand Total", grandTotal);
-//   lines.push(BOLD_OFF);
-
-//   lines.push(
-//     FEED(),
-//     Buffer.from(`Billing: ${inv.billingBy ?? "N/A"}  Waiter: ${inv.waiter?.fname ?? "N/A"}\n`),
-//     Buffer.from(`Table: ${inv.table_id ?? "N/A"}  Order: ${inv.id ?? "—"}\n`),
-//     FEED(),
+//   buffers.push(
+//     INIT,
 //     ALIGN_CENTER,
-//     Buffer.from(`Payment Status : ${inv.payment_status}\n`),
-//     FEED(4),
-//     CUT_FULL
+//     BOLD_ON,
+//     Buffer.from("Food Garden\n"),
+//     BOLD_OFF,
+//     FEED(),
+//     ALIGN_LEFT,
+//     Buffer.from(HR),
 //   );
 
-//   return Buffer.concat(lines);
+//   buffers.push(Buffer.from(`Customer: ${inv.customer?.name ?? "N/A"}\n`));
+//   buffers.push(Buffer.from(HR));
+
+//   // Items (Bangla-safe)
+//   const itemLines = [];
+//   inv.items.forEach((item) => {
+//     const name = item.product?.name || item.product_name || "Unknown";
+//     const variant = item?.variation?.variation || "";
+//     const qty = item.qty ?? 0;
+//     const price = Number(item.rate ?? 0).toFixed(0);
+//     const total = Number(item.sub_total ?? 0).toFixed(0);
+//     itemLines.push(`${name} (${variant})`);
+//     itemLines.push(`Qty: ${qty}  Rate: ${price}  Total: ${total} Tk`);
+//   });
+
+//   buffers.push(renderBanglaLines(itemLines));
+
+//   buffers.push(
+//     FEED(),
+//     Buffer.from(HR),
+//     Buffer.from(line("Subtotal", `${inv.receivable ?? 0} Tk`)),
+//     Buffer.from(line("Discount", `-${inv.discount ?? 0} Tk`)),
+//     Buffer.from(line("Delivery", `${inv.delivery_charge ?? 0} Tk`)),
+//     BOLD_ON,
+//     Buffer.from(line("Grand Total", `${inv.final_receivable ?? 0} Tk`)),
+//     BOLD_OFF,
+//     FEED(3),
+//     CUT,
+//   );
+
+//   return Buffer.concat(buffers);
 // }
 
-
 // // ================= ROUTES =================
-// app.get("/health", (_, res) =>
-//   res.json({ success: true, message: "Server running" })
-// );
+// app.get("/health", (_, res) => {
+//   res.json({ success: true });
+// });
+
+// app.get("/test-print", async (_, res) => {
+//   try {
+//     const buffers = [];
+//   buffers.push(
+//     INIT,
+//     // ALIGN_CENTER,
+//     // BOLD_ON,
+//     // SIZE_DOUBLE,
+//     // Buffer.from("Food Garden\n"),
+//     // SIZE_NORMAL,
+//     // BOLD_OFF,
+//     // Buffer.from("Jhaudanga, Satkhira Bazar, Satkhira\n"),
+//     // Buffer.from("Mobile: 01974619293, 01713619293\n"),
+//     // Buffer.from("Website:www.foodgardencafe.com\n"),
+//     // FEED(),
+//     // ALIGN_LEFT,
+//     // Buffer.from(HR),
+//     // Buffer.from("Customer: Walk in customer\n"),
+//     // Buffer.from(
+//     //   line(`Date: 23-02-2026`, "Time: 10:39 AM"),
+//     // ),
+//     // Buffer.from("\n"),
+//     // Buffer.from(HR),
+//     //    Buffer.from(
+//       //   formatColumns(
+//         //     ["Item", "Qty", "Amount"],
+//         //     [20, 6, 6],
+//         //     ["left", "center", "right"]
+//         //   ) + "\n"
+//   // ),
+  
+//   // Buffer.from(HR),
+//   // Buffer.from(line("Items", "Qty   Amount")),
+//   // Buffer.from(HR),
+//   // Buffer.from("Water\n"),
+//   // Buffer.from(line("500ml", "1X20   20TK")),
+//   // Buffer.from(HR),
+//   // Buffer.from("Chicken Pizza\n"),
+//   // Buffer.from(line("Full", "5X200   1000TK")),
+//   buffers.push(
+//   Buffer.from(
+//     formatColumns(
+//       ["Item", "Qty", "Amount"],
+//       [20, 6, 6],
+//       ["left", "center", "right"]
+//     )
+//   )
+// ),
+  
+  
+//   // Buffer.from("Water \n"),
+//   //  Buffer.from(
+//   //   formatColumns(
+//   //     ["500ml", "1*20", "20TK"],
+//   //     [20, 6, 6],
+//   //   ) + "\n"
+//   // ),
+//     Buffer.from(HR),
+//     // Buffer.from(HR),
+//     // BOLD_ON, 
+//     // Buffer.from(
+//     //   line("Subtotal", "270TK")
+//     // ),
+//     // BOLD_OFF,
+//     // Buffer.from(line("Discount", "(-) 0TK")),
+//     // Buffer.from(line("Delivery Charge", "(+) 0TK")),
+//     // Buffer.from(line("Previous Due", "(+) 0TK")),
+//     // Buffer.from(HR),
+//     // BOLD_ON,
+//     // Buffer.from(line("Grand Total", "270TK")),
+//     // BOLD_OFF,
+//     // Buffer.from(line("Total Paid", "270TK")),
+//     // Buffer.from(line("Total Due", "270TK")),
+//     // FEED(2),
+//     // Buffer.from(HR),
+//     // Buffer.from(line("Billing By: Akash", "Waiter: Akash")),
+//     // Buffer.from(line("Table No: Table - 9", "Order ID: 1843")),
+//     // Buffer.from(HR),
+//     // FEED(),
+//     // ALIGN_CENTER,
+//     // Buffer.from("Payment Status : Paid\n"),
+//     // FEED(1),
+//     // Buffer.from("QR Code will be here\n"),
+//     // FEED(1), 
+//     // Buffer.from("Make Bkash Payment ( Scan QR Code)\n"),
+//     // BOLD_ON,
+//     // Buffer.from("Bkash (Payment): 01713-619293\n"),
+//     // Buffer.from("Nagod (Send Money): 01740-133050\n"),
+//     // BOLD_OFF,
+//     FEED(1),
+//     ALIGN_CENTER,
+//     Buffer.from("End Line \n"),
+//     Buffer.from(HR),
+//     FEED(3),
+//     CUT
+//   );
+//   await sendToPrinter(Buffer.concat(buffers));
+//     res.json({ success: true });
+//   } catch (e) {
+//     res.status(500).json({ error: e.message });
+//   }
+// });
+// app.get("/print-space", async (_, res) => {
+//   try {
+//     const buffers = [];
+//   buffers.push(
+//     INIT,
+//     FEED(2),
+//     CUT
+//   );
+//   await sendToPrinter(Buffer.concat(buffers));
+//     res.json({ success: true });
+//   } catch (e) {
+//     res.status(500).json({ error: e.message });
+//   }
+// });
 
 // app.post("/print-kot", async (req, res) => {
 //   try {
-//     const body = req.body;
-//     if (!body.orderType || !Array.isArray(body.items))
-//       return res.status(400).json({ error: "Invalid KOT data" });
-
-//     buildKOTReceipt(body)
-//     await sendToPrinter(buildKOTReceipt(body));
+//     await sendToPrinter(buildKOTReceipt(req.body));
 //     res.json({ success: true });
 //   } catch (e) {
 //     res.status(500).json({ error: e.message });
@@ -240,17 +370,13 @@
 
 // app.post("/print-invoice", async (req, res) => {
 //   try {
-//     const invoice = req.body;
-//     if (!invoice?.id || !Array.isArray(invoice?.items))
-//       return res.status(400).json({ error: "Invalid invoice data" });
-
-//     await sendToPrinter(buildInvoiceReceipt(invoice));
+//     await sendToPrinter(buildInvoiceReceipt(req.body));
 //     res.json({ success: true });
 //   } catch (e) {
 //     res.status(500).json({ error: e.message });
 //   }
 // });
 
-// app.listen(3001, () =>
-//   console.log("Printer server running on port 3001")
-// );
+// app.listen(3001, () => {
+//   console.log("Hybrid Bangla Printer Server running on port 3001");
+// });
