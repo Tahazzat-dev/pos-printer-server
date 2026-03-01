@@ -10,7 +10,7 @@ app.use(express.json());
 // ================= CONFIG =================
 const PRINTER_IP = "192.168.1.87";
 const PRINTER_PORT = 9100;
-const PRINTER_WIDTH = 576;
+const PRINTER_WIDTH = 556;
 const WIDTH = 46;
 
 // Load Bangla Font
@@ -189,11 +189,27 @@ async function renderTextBlock(lines = [], options = {}) {
 
 // ================= RENDERERS =================
 async function renderCustomerName(name, phone) {
-  return renderTextBlock([`Customer: ${name || ""} (${phone || ""})`], {
-    fontSize: 24,
-  });
-}
+  const lineHeight = 45;
+  const fontSize = 24;
+  const totalLines = 2;
+  const height = totalLines * lineHeight/2;
+  
+  const canvas = new Canvas(PRINTER_WIDTH, height);
+  const ctx = canvas.getContext("2d");
 
+  // 1. ADD THIS: Paint the background white
+  ctx.fillStyle = "white";
+  ctx.fillRect(0, 0, PRINTER_WIDTH, height);
+
+  // 2. Set text color to black
+  ctx.font = `${fontSize}px Bangla`;
+  ctx.fillStyle = "black"; // Printer needs black to "ink" the paper
+  
+  let y = 30; // Increased y slightly so text isn't cut off at the top
+  ctx.fillText(`Customer: ${name} (${phone})`, 0, y);
+  
+  return canvasToEscPosImage(canvas);
+}
 async function renderItems(items = []) {
   const lines = ["Items   Qty   Amount"];
   for (const item of items) {
@@ -209,14 +225,12 @@ async function renderItems(items = []) {
 
 // ================= KOT RENDERER =================
 async function renderKotItems(items = []) {
-  const fontSize = 22;
-    const lineHeight = fontSize + 8;
-  // const height = items.length * lineHeight + 20;
-  // const lineHeight = 45;
+  const lineHeight = 45;
+  const fontSize = 28;
   
   // Calculate height based on 3 lines per item (Name, Variant/Qty, Separator) + Header
   const totalLines = 2 + (items.length * 3);
-  const height = totalLines * lineHeight;
+  const height = totalLines * lineHeight/2;
   
   const canvas = new Canvas(PRINTER_WIDTH, height);
   const ctx = canvas.getContext("2d");
@@ -233,8 +247,8 @@ async function renderKotItems(items = []) {
   let y = 10;
 
   // --- DRAW HEADER ---
-  ctx.fillText("Items", 0, y);
-  ctx.fillText("Variant", 320, y); // Positioned in the middle
+  ctx.fillText("Item", 0, y);
+  ctx.fillText("Variant", 380, y); // Positioned in the middle
   ctx.textAlign = "right";
   ctx.fillText("Qty", PRINTER_WIDTH, y); // Flushed to the right edge
   
@@ -250,30 +264,22 @@ async function renderKotItems(items = []) {
   for (const item of items) {
     const parts = item.product?.name?.split("/") || [];
     const name = parts[0]?.trim() || parts[1]?.trim() || "";
-    const deleted = item?.isDeleted ? " (DELETED)" : "";
+    const deleted = item?.isDeleted ? " (Delete Item)" : "";
 
     // Line 1: Item Name
     ctx.font = `bold ${fontSize}px Bangla`;
     ctx.fillText(`${name}${deleted}`, 0, y);
+  ctx.fillText(item.variation?.variation || "-", 380, y); 
+  ctx.textAlign = "right";
+  ctx.fillText(String(item.qty || 0), PRINTER_WIDTH, y); // Flushed to the right edge
     y += lineHeight;
-
-    // Line 2: Variant & Qty
-    ctx.font = `${fontSize}px Bangla`;
-    ctx.fillText(item.variation?.variation || "-", 320, y);
-    
-    ctx.textAlign = "right";
-    ctx.fillText(String(item.qty || 0), PRINTER_WIDTH, y);
     ctx.textAlign = "left";
-    y += lineHeight;
+    y += 10;
 
     // Line 3: Separator
-    ctx.strokeStyle = "#000";
-    ctx.setLineDash([5, 5]); // Dashed line effect
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(PRINTER_WIDTH, y);
-    ctx.stroke();
-    y += 20;
+
+    ctx.fillRect(0, y, PRINTER_WIDTH, 2); 
+    y += 15;
   }
 
   return canvasToEscPosImage(canvas);
@@ -326,7 +332,6 @@ app.post("/print-kot", async (req, res) => {
         Buffer.from(HR),
         Buffer.from(`Note: ${data.order_note}\n`),
         Buffer.from(HR),
-        FEED(),
       );
     }
 
@@ -347,7 +352,7 @@ app.post("/print-kot", async (req, res) => {
     //   FEED(),
     //   Buffer.from("Line ends \n"),
     //   FEED(5),
-    //   // CUT,
+    //   CUT,
     // );
 
     await sendToPrinter(Buffer.concat(buffers));
@@ -370,29 +375,33 @@ app.post("/print-invoice", async (req, res) => {
       FEED(),
     );
     // buffers.push(
-    //   INIT,
-    //   ALIGN_CENTER,
-    //   BOLD_ON,
-    //   SIZE_DOUBLE,
-    //   Buffer.from("Food Garden\n"),
-    //   SIZE_NORMAL,
-    //   BOLD_OFF,
-    //   ALIGN_LEFT,
+    // INIT,
+    // ALIGN_CENTER,
+    // BOLD_ON,
+    // SIZE_DOUBLE,
+    // Buffer.from("Food Garden\n"),
+    // SIZE_NORMAL,
+    // BOLD_OFF,
+    // Buffer.from("Jhaudanga, Satkhira Bazar, Satkhira\n"),
+    // Buffer.from("Mobile: 01974619293, 01713619293\n"),
+    // Buffer.from("Website:www.foodgardencafe.com\n"),
+    // FEED(),
+    // ALIGN_LEFT,
     //   Buffer.from(HR),
     // );
 
-    buffers.push(
-      await renderCustomerName(data.customer?.name, data.customer?.phone),
-    );
-
     // buffers.push(
-    //   Buffer.from(
-    //     line(`Date: ${currentTime.date}`, `Time: ${currentTime.time}`),
-    //   ),
-    //   FEED(),
+    //   await renderCustomerName(data.customer?.name, data.customer?.phone),
     // );
 
-    // buffers.push(await renderItems(data.items));
+    buffers.push(
+      Buffer.from(
+        line(`Date: ${currentTime.date}`, `Time: ${currentTime.time}`),
+      ),
+      FEED(),
+    );
+
+    buffers.push(await renderItems(data.items));
 
     // buffers.push(
     //   Buffer.from(HR),
@@ -406,7 +415,7 @@ app.post("/print-invoice", async (req, res) => {
     buffers.push(
       Buffer.from("Line ends\n"),
       FEED(4),
-      // CUT,
+      CUT,
     );
 
     await sendToPrinter(Buffer.concat(buffers));
