@@ -290,6 +290,36 @@ ctx.fillStyle = "black";
   return canvasToEscPosImage(canvas);
 }
 
+// render qr code
+async function renderQRCodeImage(url) {
+  try {
+    const img = await loadImage(url);
+    
+    // Scale image to fit printer width if it's too large
+    const maxWidth = 300; // Use 80% width for better margins
+    const scale = maxWidth / img.width;
+    const displayWidth = img.width > maxWidth ? maxWidth : img.width;
+    const displayHeight = img.width > maxWidth ? img.height * scale : img.height;
+
+    const canvas = new Canvas(PRINTER_WIDTH, displayHeight + 20);
+    const ctx = canvas.getContext("2d");
+
+    // 1. Background must be white
+    ctx.fillStyle = "white";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // 2. Center the image
+    const x = (PRINTER_WIDTH - displayWidth) / 2;
+    ctx.drawImage(img, x, 10, displayWidth, displayHeight);
+
+    return canvasToEscPosImage(canvas);
+  } catch (error) {
+    console.error("Failed to load image:", error);
+    // Return empty buffer or a text error so the print job doesn't crash
+    return Buffer.from("\n [Image Error] \n");
+  }
+}
+
 // ================= KOT RENDERER =================
 async function renderKotItems(items = []) {
   const lineHeight = 45;
@@ -436,30 +466,24 @@ app.post("/print-invoice", async (req, res) => {
     const buffers = [];
 
     buffers.push(
-      INIT,
-      Buffer.from("Line starts\n"),
+    INIT,
+    ALIGN_CENTER,
+    BOLD_ON,
+    SIZE_DOUBLE,
+    Buffer.from("Food Garden\n"),
+    SIZE_NORMAL,
+    BOLD_OFF,
+    Buffer.from("Jhaudanga, Satkhira Bazar, Satkhira\n"),
+    Buffer.from("Mobile: 01974619293, 01713619293\n"),
+    Buffer.from("Website:www.foodgardencafe.com\n"),
+    FEED(),
+    ALIGN_LEFT,
       Buffer.from(HR),
-      FEED(),
     );
-    // buffers.push(
-    // INIT,
-    // ALIGN_CENTER,
-    // BOLD_ON,
-    // SIZE_DOUBLE,
-    // Buffer.from("Food Garden\n"),
-    // SIZE_NORMAL,
-    // BOLD_OFF,
-    // Buffer.from("Jhaudanga, Satkhira Bazar, Satkhira\n"),
-    // Buffer.from("Mobile: 01974619293, 01713619293\n"),
-    // Buffer.from("Website:www.foodgardencafe.com\n"),
-    // FEED(),
-    // ALIGN_LEFT,
-    //   Buffer.from(HR),
-    // );
 
-    // buffers.push(
-    //   await renderCustomerName(data.customer?.name, data.customer?.phone),
-    // );
+    buffers.push(
+      await renderCustomerName(data.customer?.name, data.customer?.phone),
+    );
 
     buffers.push(
       Buffer.from(
@@ -470,20 +494,48 @@ app.post("/print-invoice", async (req, res) => {
 
     buffers.push(await renderItems(data.items));
 
-    // buffers.push(
-    //   Buffer.from(HR),
-    //   Buffer.from(
-    //     line("Grand Total", `${Math.floor(data.final_receivable || 0)}Tk`),
-    //   ),
-    //   FEED(3),
-    //   CUT,
-    // );
+    const totalDue =  Math.floor(data.final_receivable - (data.paid || 0));
 
-    buffers.push(
-      Buffer.from("Line ends\n"),
-      FEED(4),
-      CUT,
-    );
+  buffers.push(
+    FEED(),
+    Buffer.from(HR),
+    BOLD_ON,
+    Buffer.from(line("Subtotal", `${data?.receivable ?? 0} Tk`)),
+    BOLD_OFF,
+    Buffer.from(line("Discount", `(-) ${Math.floor(data.discount)}Tk`)),
+    Buffer.from(line("Delivery Charge", `(+) ${Math.floor(data.delivery_charge)}Tk`)),
+    Buffer.from(line("Previous Due", `(+) ${Math.floor(data.previous_due) || 0}Tk`)),
+    Buffer.from(HR),
+    BOLD_ON,
+    Buffer.from(line("Grand Total", `${Math.floor(data.final_receivable)}Tk`)),
+    BOLD_OFF,
+    Buffer.from(line("Total Paid", `${Math.floor(data.paid) || 0}Tk`)),
+    Buffer.from(line("Total Due", `${totalDue}Tk`)),
+    FEED(1),
+    Buffer.from(HR),
+    Buffer.from(line(`Billing By: ${data.billingBy}`, `Waiter: ${data.waiter.fname}`)),
+    Buffer.from(line(`Table No: ${data.table_id}`, `Order ID: ${data.id}`)),
+    Buffer.from(HR),
+    FEED(),
+    ALIGN_CENTER,
+  Buffer.from(`Payment Status : ${totalDue > 0 ? "Due":"Paid"}\n`),
+    FEED(1),
+  )
+
+  // buffers.push( await renderQrCode()),
+  buffers.push(
+    FEED(1), 
+    Buffer.from("Make Bkash Payment ( Scan QR Code)\n"),
+    Buffer.from("Bkash (Payment): 01713-619293\n"),
+    Buffer.from("Nagod (Send Money): 01740-133050\n"),
+    FEED(5),
+    CUT
+  )
+  // buffers.push(
+  //   await renderQRCodeImage("https://test.bdchefchoice.com/dashboard/images/qr.jpeg"),
+  //   FEED(5), 
+  //   CUT
+  // )
 
     await sendToPrinter(Buffer.concat(buffers));
     res.json({ success: true });
