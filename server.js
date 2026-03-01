@@ -210,17 +210,84 @@ async function renderCustomerName(name, phone) {
   
   return canvasToEscPosImage(canvas);
 }
+
+// render invoice items
+// async function renderItems(items = []) {
+//   const lines = ["Items   Qty   Amount"];
+//   for (const item of items) {
+//     const parts = item.product.name.split("/");
+//     lines.push(parts[0]?.trim() || parts[1]?.trim());
+//     lines.push(
+//       `${item.variation.variation}  ${item.qty}x${Math.floor(item.rate)}  ${Math.floor(item.sub_total)}Tk`,
+//     );
+//     lines.push("--------------------------------");
+//   }
+//   return renderTextBlock(lines);
+// }
+
+
 async function renderItems(items = []) {
-  const lines = ["Items   Qty   Amount"];
+  const lineHeight = 40;
+  const fontSize = 26;
+  
+  // Calculate height based on 3 lines per item (Name, Variant/Qty, Separator) + Header
+  const totalLines = 2 + (items.length * 3);
+  const height = totalLines * lineHeight/2;
+  
+  const canvas = new Canvas(PRINTER_WIDTH, height);
+  const ctx = canvas.getContext("2d");
+
+  // Background
+  ctx.fillStyle = "white";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Text Settings
+  ctx.fillStyle = "black";
+  ctx.font = `bold ${fontSize}px Bangla`;
+  ctx.textBaseline = "top";
+
+  let y = 10;
+
+  // --- DRAW HEADER ---
+  ctx.fillStyle = "black";
+  ctx.fillRect(0, 0, canvas.width, (lineHeight+2));
+  ctx.fillStyle = "white";
+  ctx.fillText("Items", 0, y);
+  ctx.fillText("Qty", 360, y); // Positioned in the middle
+  ctx.textAlign = "right";
+  ctx.fillText("Amount", PRINTER_WIDTH, y); // Flushed to the right edge
+  y += lineHeight + 8;
+
+ctx.fillStyle = "black";
+  ctx.textAlign = "left"; // Reset to left for body
+  
+  // Draw a manual line
+  // ctx.fillRect(0, y, PRINTER_WIDTH, 2); 
+  // y += 15;
+
+  // --- DRAW ITEMS ---
+  ctx.font = `${fontSize}px Bangla`;
   for (const item of items) {
-    const parts = item.product.name.split("/");
-    lines.push(parts[0]?.trim() || parts[1]?.trim());
-    lines.push(
-      `${item.variation.variation}  ${item.qty}x${Math.floor(item.rate)}  ${Math.floor(item.sub_total)}Tk`,
-    );
-    lines.push("--------------------------------");
+    const parts = item.product?.name?.split("/") || [];
+    const name = parts[0]?.trim() || parts[1]?.trim() || "";
+    ctx.font = `bold ${fontSize}px Bangla`;
+    ctx.fillText(`${name}`, 0, y);
+    y += lineHeight;
+  ctx.fillText(item.variation?.variation || "-", 0, y); 
+  ctx.fillText(`${item.qty}x${Math.floor(item.rate)}`, 360, (y - (lineHeight/2))); 
+  ctx.textAlign = "right";
+  ctx.fillText(`${Math.floor(item.sub_total)}Tk`, PRINTER_WIDTH, (y - (lineHeight/2)));
+    y += lineHeight;
+    ctx.textAlign = "left";
+    y += 6;
+
+    // Line 3: Separator
+
+    ctx.fillRect(0, y, PRINTER_WIDTH, 2); 
+    y += 20;
   }
-  return renderTextBlock(lines);
+
+  return canvasToEscPosImage(canvas);
 }
 
 // ================= KOT RENDERER =================
