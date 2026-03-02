@@ -1,7 +1,7 @@
 const express = require("express");
 const cors = require("cors");
 const net = require("net");
-const { Canvas, FontLibrary } = require("skia-canvas");
+const { Canvas, FontLibrary, loadImage } = require("skia-canvas");
 
 const app = express();
 app.use(cors({ origin: "*" }));
@@ -227,12 +227,12 @@ async function renderCustomerName(name, phone) {
 
 
 async function renderItems(items = []) {
-  const lineHeight = 40;
+  const lineHeight = 42;
   const fontSize = 26;
   
   // Calculate height based on 3 lines per item (Name, Variant/Qty, Separator) + Header
   const totalLines = 2 + (items.length * 3);
-  const height = totalLines * lineHeight/2;
+  const height = (totalLines * lineHeight / 2 ) + 20;
   
   const canvas = new Canvas(PRINTER_WIDTH, height);
   const ctx = canvas.getContext("2d");
@@ -296,7 +296,7 @@ async function renderQRCodeImage(url) {
     const img = await loadImage(url);
     
     // Scale image to fit printer width if it's too large
-    const maxWidth = 300; // Use 80% width for better margins
+    const maxWidth = 150; // Use 80% width for better margins
     const scale = maxWidth / img.width;
     const displayWidth = img.width > maxWidth ? maxWidth : img.width;
     const displayHeight = img.width > maxWidth ? img.height * scale : img.height;
@@ -343,18 +343,17 @@ async function renderKotItems(items = []) {
 
   let y = 10;
 
-  // --- DRAW HEADER ---
-  ctx.fillText("Item", 0, y);
-  ctx.fillText("Variant", 380, y); // Positioned in the middle
+  ctx.fillStyle = "black";
+  ctx.fillRect(0, 0, canvas.width, (lineHeight+2));
+  ctx.fillStyle = "white";
+  ctx.fillText("Items", 0, y);
+  ctx.fillText("Qty", 360, y); // Positioned in the middle
   ctx.textAlign = "right";
-  ctx.fillText("Qty", PRINTER_WIDTH, y); // Flushed to the right edge
-  
-  y += lineHeight;
-  ctx.textAlign = "left"; // Reset to left for body
-  
-  // Draw a manual line
-  ctx.fillRect(0, y, PRINTER_WIDTH, 2); 
-  y += 15;
+  ctx.fillText("Amount", PRINTER_WIDTH, y); // Flushed to the right edge
+  y += lineHeight + 8;
+
+ctx.fillStyle = "black";
+ctx.textAlign = "left"; // Reset to left for body
 
   // --- DRAW ITEMS ---
   ctx.font = `${fontSize}px Bangla`;
@@ -416,11 +415,11 @@ app.post("/print-kot", async (req, res) => {
         ),
       ),
       FEED(),
-      Buffer.from(HR),
+      // Buffer.from(HR),
     );
 
     // Render items using Skia
-    buffers.push(await renderKotItems(data.items || []));
+    buffers.push( await renderKotItems(data.items || []));
 
     // Optional note
     if (data.order_note) {
@@ -465,6 +464,11 @@ app.post("/print-invoice", async (req, res) => {
     const currentTime = getCurrentDateTime();
     const buffers = [];
 
+    // buffers.push(
+    // INIT,
+    // ALIGN_CENTER)
+
+
     buffers.push(
     INIT,
     ALIGN_CENTER,
@@ -500,7 +504,7 @@ app.post("/print-invoice", async (req, res) => {
     FEED(),
     Buffer.from(HR),
     BOLD_ON,
-    Buffer.from(line("Subtotal", `${data?.receivable ?? 0} Tk`)),
+    Buffer.from(line("Subtotal", `${Math.floor(data?.receivable ?? 0)}Tk`)),
     BOLD_OFF,
     Buffer.from(line("Discount", `(-) ${Math.floor(data.discount)}Tk`)),
     Buffer.from(line("Delivery Charge", `(+) ${Math.floor(data.delivery_charge)}Tk`)),
@@ -516,13 +520,11 @@ app.post("/print-invoice", async (req, res) => {
     Buffer.from(line(`Billing By: ${data.billingBy}`, `Waiter: ${data.waiter.fname}`)),
     Buffer.from(line(`Table No: ${data.table_id}`, `Order ID: ${data.id}`)),
     Buffer.from(HR),
-    FEED(),
     ALIGN_CENTER,
   Buffer.from(`Payment Status : ${totalDue > 0 ? "Due":"Paid"}\n`),
-    FEED(1),
   )
 
-  // buffers.push( await renderQrCode()),
+  buffers.push( await renderQRCodeImage("https://test.bdchefchoice.com/dashboard/images/qr.jpeg"));
   buffers.push(
     FEED(1), 
     Buffer.from("Make Bkash Payment ( Scan QR Code)\n"),
@@ -531,11 +533,6 @@ app.post("/print-invoice", async (req, res) => {
     FEED(5),
     CUT
   )
-  // buffers.push(
-  //   await renderQRCodeImage("https://test.bdchefchoice.com/dashboard/images/qr.jpeg"),
-  //   FEED(5), 
-  //   CUT
-  // )
 
     await sendToPrinter(Buffer.concat(buffers));
     res.json({ success: true });
