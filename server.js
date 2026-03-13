@@ -225,14 +225,14 @@ async function renderCustomerName(name, phone) {
 //   return renderTextBlock(lines);
 // }
 
-
 async function renderItems(items = []) {
   const lineHeight = 42;
   const fontSize = 26;
-  
-  // Calculate height based on 3 lines per item (Name, Variant/Qty, Separator) + Header
-  const totalLines = (items.length * 3);
-  const height = (totalLines * lineHeight );
+  const headerHeight = lineHeight + 20; // Added some padding for the header
+  const itemHeight = (lineHeight * 2) + 30; // 2 lines of text + separator space (6 + 2 + 20 + 2 buffer)
+
+  // Calculate dynamic height more precisely
+  const height = headerHeight + (items.length * itemHeight);
   
   const canvas = new Canvas(PRINTER_WIDTH, height);
   const ctx = canvas.getContext("2d");
@@ -241,51 +241,55 @@ async function renderItems(items = []) {
   ctx.fillStyle = "white";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  // Text Settings
-  ctx.fillStyle = "black";
-  ctx.font = `bold ${fontSize}px Bangla`;
-  ctx.textBaseline = "top";
-
   let y = 10;
 
   // --- DRAW HEADER ---
   ctx.fillStyle = "black";
-  ctx.fillRect(0, 0, canvas.width, (lineHeight+2));
+  ctx.fillRect(0, 0, canvas.width, lineHeight + 8);
   ctx.fillStyle = "white";
-  ctx.fillText("Items", 0, y);
-  ctx.fillText("Qty", 360, y); // Positioned in the middle
-  ctx.textAlign = "right";
-  ctx.fillText("Amount", PRINTER_WIDTH, y); // Flushed to the right edge
-  y += lineHeight + 8;
-
-ctx.fillStyle = "black";
-  ctx.textAlign = "left"; // Reset to left for body
+  ctx.font = `bold ${fontSize}px Bangla`;
+  ctx.textBaseline = "top";
   
-  // Draw a manual line
-  // ctx.fillRect(0, y, PRINTER_WIDTH, 2); 
-  // y += 15;
+  ctx.textAlign = "left";
+  ctx.fillText("Items", 0, y);
+  ctx.fillText("Qty", 300, y); 
+  ctx.textAlign = "right";
+  ctx.fillText("Amount", PRINTER_WIDTH, y);
+  
+  y += lineHeight + 20; // Move y past the header
 
   // --- DRAW ITEMS ---
-  ctx.font = `${fontSize}px Bangla`;
+  ctx.fillStyle = "black";
   for (const item of items) {
     const parts = item.product?.name?.split("/") || [];
     const name = parts[0]?.trim() || parts[1]?.trim() || "";
-    ctx.font = `bold ${fontSize}px Bangla`;
-    ctx.fillText(`${name}`, 0, y);
-    y += lineHeight;
-  ctx.fillText(item.variation?.variation || "-", 0, y); 
-  ctx.fillText(`${item.qty}x${Math.floor(item.rate)}`, 360, (y - (lineHeight/2))); 
-  ctx.textAlign = "right";
-  ctx.fillText(`${Math.floor(item.sub_total)}Tk`, PRINTER_WIDTH, (y - (lineHeight/2)));
-    y += lineHeight;
+    
+    // Row 1: Item Name
     ctx.textAlign = "left";
-    y += 6;
+    ctx.font = `bold ${fontSize}px Bangla`;
+    ctx.fillText(name, 0, y);
+    y += lineHeight;
+
+    // Row 2: Variation, Qty, and Subtotal
+    ctx.font = `${fontSize}px Bangla`;
+    ctx.fillText(item.variation?.variation || "-", 0, y); 
+    
+    // Qty in middle
+    ctx.fillText(`${item.qty}x${Math.floor(item.rate)}`, 300, y); 
+    
+    // Total on the right
+    ctx.textAlign = "right";
+    ctx.fillText(`${Math.floor(item.sub_total)}Tk`, PRINTER_WIDTH, y);
+    
+    y += lineHeight;
 
     // Line 3: Separator
-
-    ctx.fillRect(0, y, PRINTER_WIDTH, 2); 
-    y += 20;
+    ctx.textAlign = "left";
+    y += 6; 
+    ctx.fillRect(0, y, PRINTER_WIDTH, 1); // Draw thin line
+    y += 20; // Space after line for next item
   }
+
   return canvasToEscPosImage(canvas);
 }
 
