@@ -231,8 +231,8 @@ async function renderItems(items = []) {
   const fontSize = 26;
   
   // Calculate height based on 3 lines per item (Name, Variant/Qty, Separator) + Header
-  const totalLines = 2 + (items.length * 3);
-  const height = (totalLines * lineHeight / 2 ) + 20;
+  const totalLines = (items.length * 3);
+  const height = (totalLines * lineHeight );
   
   const canvas = new Canvas(PRINTER_WIDTH, height);
   const ctx = canvas.getContext("2d");
@@ -286,7 +286,6 @@ ctx.fillStyle = "black";
     ctx.fillRect(0, y, PRINTER_WIDTH, 2); 
     y += 20;
   }
-
   return canvasToEscPosImage(canvas);
 }
 
@@ -501,7 +500,7 @@ app.post("/print-invoice", async (req, res) => {
     const totalDue =  Math.floor(data.final_receivable - (data.paid || 0));
 
   buffers.push(
-    FEED(),
+    // FEED(),
     Buffer.from(HR),
     BOLD_ON,
     Buffer.from(line("Subtotal", `${Math.floor(data?.receivable ?? 0)}Tk`)),
