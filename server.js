@@ -4,7 +4,26 @@ const net = require("net");
 const { Canvas, FontLibrary, loadImage } = require("skia-canvas");
 
 const app = express();
-app.use(cors({ origin: "*" }));
+app.use((req, res, next) => {
+    res.header(
+        'Access-Control-Allow-Origin',
+        'https://food-garden-waiter-web-app.vercel.app'
+    );
+    res.header(
+        'Access-Control-Allow-Headers',
+        'Origin, X-Requested-With, Content-Type, Accept, Authorization'
+    );
+    res.header(
+        'Access-Control-Allow-Methods',
+        'GET,POST,PUT,DELETE,OPTIONS'
+    );
+
+    if (req.method === 'OPTIONS') {
+        return res.sendStatus(200);
+    }
+
+    next();
+});
 app.use(express.json());
 
 // ================= CONFIG =================
@@ -111,7 +130,7 @@ function sendToPrinter(buffer) {
         client.destroy();
         reject(new Error("Printer timeout"));
       }
-    }, 10000);
+    }, 3000);
   });
 }
 
@@ -544,6 +563,14 @@ app.post("/print-invoice", async (req, res) => {
   }
 });
 
-app.listen(3001, () =>
-  console.log("Skia Bangla Printer Server running on port 3001"),
-);
+app.get("/test", (req, res)=>{
+  return res.json({success:true})
+})
+
+// Explicitly bind to '0.0.0.0' interface to allow cross-network routing
+const PORT = 3001;
+app.listen(PORT, "0.0.0.0", () => {
+  console.log(`=========================================`);
+  console.log(` SKIA BANGLA PRINTER RUNNING ON PORT ${PORT} `);
+  console.log(`=========================================`);
+});

@@ -1,0 +1,7 @@
+version: "2"
+authtoken: 3Ea8rM0QDGlAFdSqeyza3FHoRyF_6c6ieQgpPvNDoM83My3qy
+tunnels:
+  restaurant-printer:
+    proto: http
+    addr: 3001
+    domain: arrogance-delicious-usage.ngrok-free.dev

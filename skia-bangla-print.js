@@ -6,7 +6,7 @@ const app = express();
 app.use(express.json());
 
 // ================= CONFIG =================
-const PRINTER_IP = "192.168.1.87";
+const PRINTER_IP = "192.168.1.102";
 const PRINTER_PORT = 9100;
 const PRINTER_WIDTH = 384;
 
